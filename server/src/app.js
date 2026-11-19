@@ -1,0 +1,16 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import { rateLimit } from 'express-rate-limit';
+import { env } from './config/env.js';
+import { session } from './middleware/session.js';
+import { errorHandler, fail, notFound } from './middleware/errors.js';
+import cases from './routes/cases.js';
+const app=express();
+app.set('trust proxy',env.NODE_ENV==='production'?1:0);app.use(helmet());app.use(cors({origin:env.CLIENT_URL,credentials:true}));app.use(express.json({limit:'32kb'}));app.use(cookieParser(env.SESSION_SECRET));app.use(session);
+app.use((req,res,next)=>{if(['POST','PATCH','PUT','DELETE'].includes(req.method)){const origin=req.get('origin');if((env.NODE_ENV==='production'&&origin!==env.CLIENT_URL)||(origin&&origin!==env.CLIENT_URL))return next(fail(403,'ORIGIN_REJECTED','This request origin is not allowed.'));}next();});
+app.get('/api/v1/health',(req,res)=>res.json({status:'ok'}));
+app.use('/api/v1/cases',rateLimit({windowMs:60*60*1000,limit:80,standardHeaders:'draft-7',legacyHeaders:false,handler:(req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})}));
+app.use('/api/v1/cases',cases);app.use(notFound);app.use(errorHandler);
+export default app;
